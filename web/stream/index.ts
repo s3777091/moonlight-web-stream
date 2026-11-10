@@ -243,12 +243,31 @@ export class Stream implements Component {
 
         this.debugLog("Received WebRTC Config, Creating Transport")
 
+        // Jetsona: ?iceMode=direct strips TURN URLs, ?iceMode=relay forces
+        // relayed candidates, anything else keeps the server's list as-is.
+        const requestedIceMode = new URLSearchParams(window.location.search).get("iceMode")
+        const iceMode = requestedIceMode === "direct" || requestedIceMode === "relay"
+            ? requestedIceMode
+            : "auto"
+        const iceServers = iceMode === "direct"
+            ? config.iceServers
+                .map(server => ({
+                    ...server,
+                    urls: (Array.isArray(server.urls) ? server.urls : [server.urls])
+                        .filter(url => !/^turns?:/i.test(url))
+                }))
+                .filter(server => server.urls.length > 0)
+            : config.iceServers
+        const rtcConfiguration: RTCConfiguration = { iceServers }
+        if (iceMode === "relay") {
+            rtcConfiguration.iceTransportPolicy = "relay"
+        }
+        this.debugLog(`Jetsona ICE mode: ${iceMode}`)
+
         // Create transport
         const transport = new WebRTCTransport(
             this.api,
-            {
-                iceServers: config.iceServers,
-            },
+            rtcConfiguration,
             this.logger
         )
         transport.controlStream.onreceive = this.boundReceivePacket

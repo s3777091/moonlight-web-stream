@@ -1934,7 +1934,7 @@ dependencies = [
 [[package]]
 name = "moonlight-common"
 version = "0.1.0"
-source = "git+https://github.com/MrCreativ3001/moonlight-common-rust.git?rev=df9f1e3003fb4834dbb17a4bd4d3cf25d2fea3d9#df9f1e3003fb4834dbb17a4bd4d3cf25d2fea3d9"
+source = "git+https://github.com/s3777091/moonlight-common-rust.git?branch=jetsona%2Fv2.10-prod#5a71f70d168a5fd056759a0e5e76ef760040d2aa"
 dependencies = [
  "async-trait",
  "bitflags 2.11.0",
@@ -1970,7 +1970,7 @@ dependencies = [
 [[package]]
 name = "moonlight-common-sys"
 version = "0.1.0"
-source = "git+https://github.com/MrCreativ3001/moonlight-common-rust.git?rev=df9f1e3003fb4834dbb17a4bd4d3cf25d2fea3d9#df9f1e3003fb4834dbb17a4bd4d3cf25d2fea3d9"
+source = "git+https://github.com/s3777091/moonlight-common-rust.git?branch=jetsona%2Fv2.10-prod#5a71f70d168a5fd056759a0e5e76ef760040d2aa"
 dependencies = [
  "bindgen",
  "cmake",

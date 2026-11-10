@@ -122,3 +122,6 @@ windows-sys = { version = "0.61.2", features = ["Win32_System_Console"] }
 
 [lints]
 workspace = true
+
+[patch."https://github.com/MrCreativ3001/moonlight-common-rust.git"]
+moonlight-common = { git = "https://github.com/s3777091/moonlight-common-rust.git", branch = "jetsona/v2.10-prod" }

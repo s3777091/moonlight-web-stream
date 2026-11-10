@@ -1,7 +1,7 @@
 use std::{
     collections::VecDeque,
     sync::{Arc, Weak},
-    time::{SystemTime, UNIX_EPOCH},
+    time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
 use anyhow::anyhow;
@@ -9,6 +9,7 @@ use log::{debug, warn};
 use tokio::{
     runtime::Handle,
     sync::{Mutex, Notify},
+    time::sleep,
 };
 use webrtc::{
     api::media_engine::MediaEngine,
@@ -179,6 +180,15 @@ async fn sample_sender<Track>(
     Track: TrackLike,
 {
     loop {
+        // Moonlight receives Sunshine's initial IDR before the WebRTC offer can
+        // finish negotiating. Keep that frame queued until the RTP track has a
+        // live binding; TrackLocal treats an unbound track as paused and would
+        // otherwise return Ok while silently discarding the only keyframe.
+        if !track.is_ready().await {
+            sleep(Duration::from_millis(10)).await;
+            continue;
+        }
+
         let frame = {
             let Some(queue) = queue.upgrade() else {
                 debug!("no sample queue available: stopping to submit samples");
@@ -224,6 +234,8 @@ async fn sample_sender<Track>(
 pub trait TrackLike: Send + Sync + 'static {
     type Sample: Send + 'static;
 
+    fn is_ready(&self) -> impl Future<Output = bool> + Send;
+
     fn write_with_extensions(
         &self,
         sample: Self::Sample,
@@ -235,6 +247,10 @@ pub trait TrackLike: Send + Sync + 'static {
 
 impl TrackLike for TrackLocalStaticSample {
     type Sample = Sample;
+
+    fn is_ready(&self) -> impl Future<Output = bool> + Send {
+        async { true }
+    }
 
     async fn write_with_extensions(
         &self,
@@ -267,6 +283,10 @@ impl From<TrackLocalStaticRTP> for SequencedTrackLocalStaticRTP {
 
 impl TrackLike for SequencedTrackLocalStaticRTP {
     type Sample = rtp::packet::Packet;
+
+    fn is_ready(&self) -> impl Future<Output = bool> + Send {
+        async { !self.track.all_binding_paused().await }
+    }
 
     async fn write_with_extensions(
         &self,

@@ -17,6 +17,8 @@ import { allVideoCodecs, andVideoCodecs, createSupportedVideoFormatsBits, emptyV
 import { VideoRenderer } from "./video/index.js"
 import { buildVideoPipeline, VideoPipelineOptions } from "./video/pipeline.js"
 
+type IceMode = "auto" | "direct" | "relay"
+
 export type ExecutionEnvironment = {
     main: boolean
     worker: boolean
@@ -106,6 +108,7 @@ export class Stream implements Component {
 
     private ws: WebSocket
     private iceServers: Array<RTCIceServer> | null = null
+    private iceMode: IceMode = "auto"
     private transportOverride: TransportType | null = null
 
     private videoRenderer: VideoRenderer | null = null
@@ -270,8 +273,20 @@ export class Stream implements Component {
         // -- WebRTC Config
         else if ("Setup" in message) {
             const iceServers = message.Setup.ice_servers
+            const requestedIceMode = new URLSearchParams(window.location.search).get("iceMode")
+            this.iceMode = requestedIceMode === "direct" || requestedIceMode === "relay"
+                ? requestedIceMode
+                : "auto"
 
-            this.iceServers = iceServers
+            this.iceServers = this.iceMode === "direct"
+                ? iceServers
+                    .map(server => ({
+                        ...server,
+                        urls: (Array.isArray(server.urls) ? server.urls : [server.urls])
+                            .filter(url => !/^turns?:/i.test(url))
+                    }))
+                    .filter(server => server.urls.length > 0)
+                : iceServers
 
             this.debugLog(`window.isSecureContext: ${window.isSecureContext}`)
             this.debugLog(`Using WebRTC Ice Servers: ${createPrettyList(
@@ -518,9 +533,13 @@ export class Stream implements Component {
         const transport = new WebRTCTransport(this.logger)
         transport.onsendmessage = (message) => this.sendWsMessage({ WebRtc: message })
 
-        transport.initPeer({
+        const rtcConfiguration: RTCConfiguration = {
             iceServers: this.iceServers
-        })
+        }
+        if (this.iceMode === "relay") {
+            rtcConfiguration.iceTransportPolicy = "relay"
+        }
+        transport.initPeer(rtcConfiguration)
         this.setTransport(transport)
 
         const videoCodecSupport = await this.createPipelines()

@@ -5,6 +5,7 @@ use std::{
         Arc, Weak,
         atomic::{AtomicBool, Ordering},
     },
+    time::{Duration, Instant},
 };
 
 use bytes::{Bytes, BytesMut};
@@ -77,6 +78,9 @@ pub struct WebRtcVideo {
     clock_rate: u32,
     codec: Option<VideoCodec>,
     samples: Vec<BytesMut>,
+    clock_window: Instant,
+    clock_start: Option<Duration>,
+    clock_frames: u64,
 }
 
 impl WebRtcVideo {
@@ -88,6 +92,9 @@ impl WebRtcVideo {
             codec: None,
             supported_video_formats: VideoFormats::empty(),
             samples: Default::default(),
+            clock_window: Instant::now(),
+            clock_start: None,
+            clock_frames: 0,
         }
     }
 
@@ -216,6 +223,22 @@ impl WebRtcVideo {
 
     pub async fn send_decode_unit(&mut self, unit: &VideoDecodeUnit<&[u8]>) -> DecodeResult {
         let timestamp = (unit.timestamp.as_nanos() * 90000 / 1_000_000_000) as u32;
+        if let Some(start) = self.clock_start {
+            self.clock_frames += 1;
+            if self.clock_window.elapsed().as_secs() >= 5 {
+                let pts_ms = unit.timestamp.saturating_sub(start).as_secs_f64() * 1000.0;
+                info!("[VideoClock] limelight-us -> RTP90k: mean_pts_ms={:.3}, arrival_fps={:.2}, frames={}",
+                    pts_ms / self.clock_frames as f64,
+                    self.clock_frames as f64 / self.clock_window.elapsed().as_secs_f64(), self.clock_frames);
+                self.clock_start = Some(unit.timestamp);
+                self.clock_frames = 0;
+                self.clock_window = Instant::now();
+            }
+        } else {
+            self.clock_start = Some(unit.timestamp);
+            self.clock_window = Instant::now();
+            info!("[VideoClock] timestamp-unit-fix-v1: input=Limelight microseconds, output=RTP 90000 Hz");
+        }
 
         let mut full_frame = Vec::new();
         for buffer in &unit.buffers {

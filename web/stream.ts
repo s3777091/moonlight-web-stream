@@ -141,6 +141,18 @@ function parseSettingsFromQuery(queryParams: URLSearchParams): Partial<Settings>
         }
     }
 
+    // Jetsona passes the codec and vsync it resolved in the iframe URL; v3 used
+    // to drop them and fall back to the role default (h264).
+    const videoCodec = queryParams.get("videoCodec")
+    if (videoCodec == "auto" || videoCodec == "h264" || videoCodec == "h265" || videoCodec == "av1") {
+        settings.videoCodec = videoCodec
+    }
+
+    const canvasVsync = queryParams.get("canvasVsync")
+    if (canvasVsync != null) {
+        settings.canvasVsync = canvasVsync === "true"
+    }
+
     const dataTransport = queryParams.get("dataTransport")
     if (dataTransport) {
         settings.dataTransport = dataTransport as TransportType
@@ -315,7 +327,14 @@ class ViewerApp implements Component {
         // Create connection info modal
         const connectionInfoListener = this.connectionInfoModal.onInfo.bind(this.connectionInfoModal)
         this.stream.addInfoListener(connectionInfoListener)
-        showModal(this.connectionInfoModal)
+        // Jetsona embeds this page in an iframe and draws its own loading screen.
+        // Its watchdog treats any open Moonlight modal with unknown text as an
+        // error, so the v3 progress modal ("Sending Offer and waiting for
+        // Answer" while Sunshine starts) killed healthy sessions. Embedded, the
+        // modal only opens for fatal lines (ConnectionInfoModal.onInfo).
+        if (window.self === window.top) {
+            showModal(this.connectionInfoModal)
+        }
 
         // Start animation frame loop
         this.onTouchUpdate()

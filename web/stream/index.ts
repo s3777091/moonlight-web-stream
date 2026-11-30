@@ -85,6 +85,14 @@ function getVideoCodecHint(settings: Settings): VideoFormats {
         videoCodecHint.av1Main10 = false
     }
 
+    // Never ask for 4:4:4: browsers have no hardware decoder for it, so Chrome
+    // falls back to CPU decoding (H.264 High 4:4:4) and the stream stutters.
+    videoCodecHint.h264High8444 = false
+    videoCodecHint.h265Rext8444 = false
+    videoCodecHint.h265Rext10444 = false
+    videoCodecHint.av1High8444 = false
+    videoCodecHint.av1High10444 = false
+
     return videoCodecHint
 }
 
